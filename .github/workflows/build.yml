@@ -1,0 +1,57 @@
+name: Build MyDictionary APK
+
+on:
+  push:
+    paths:
+      - 'project.zip'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          mkdir -p src_app
+          unzip -q project.zip -d src_app
+          ls -a src_app
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build debug APK
+        shell: bash
+        working-directory: src_app
+        run: gradle assembleDebug --stacktrace --no-daemon 2>&1 | tee ../build-log.txt
+
+      - name: Rename APK
+        run: mv src_app/app/build/outputs/apk/debug/app-debug.apk src_app/app/build/outputs/apk/debug/MyDictionary.apk
+
+      - name: Show errors on summary page
+        if: failure()
+        run: |
+          echo '### Build errors' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -n -E "error:|What went wrong|Could not|not found|FAILED|Exception" -A2 build-log.txt | head -50 >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build-log.txt
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyDictionary-debug-apk
+          path: src_app/app/build/outputs/apk/debug/*.apk
